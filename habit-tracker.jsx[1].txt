@@ -1,0 +1,486 @@
+import { useState, useEffect } from "react";
+
+const HABITS_KEY = "ht_habits";
+const COMPLETIONS_KEY = "ht_completions";
+
+const DEFAULT_HABITS = [
+  { id: "1", name: "Morning run", icon: "🏃", color: "#00FFF0" },
+  { id: "2", name: "Read 20 pages", icon: "📖", color: "#FF2D78" },
+  { id: "3", name: "Meditate", icon: "🧘", color: "#BF5FFF" },
+];
+
+const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+// Neon palette
+const N = {
+  bg: "#080810",
+  surface: "#0E0E1A",
+  card: "#111122",
+  border: "rgba(0,255,240,0.12)",
+  borderHover: "rgba(0,255,240,0.35)",
+  cyan: "#00FFF0",
+  magenta: "#FF2D78",
+  purple: "#BF5FFF",
+  yellow: "#FFE600",
+  green: "#00FF88",
+  textPrimary: "#E8F0FF",
+  textMuted: "#4A5070",
+  textDim: "#2A2E48",
+};
+
+function glow(color, size = 8) {
+  return `0 0 ${size}px ${color}, 0 0 ${size * 2}px ${color}44`;
+}
+
+function getTodayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function getDateKey(daysAgo) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function getStreak(habitId, completions) {
+  let streak = 0, i = 0;
+  while (true) {
+    const key = getDateKey(i);
+    if (completions[key]?.[habitId]) { streak++; i++; }
+    else break;
+  }
+  return streak;
+}
+
+function getLast7Keys() { return Array.from({length: 7}, (_, i) => getDateKey(6 - i)); }
+function getLast28Keys() { return Array.from({length: 28}, (_, i) => getDateKey(27 - i)); }
+
+export default function HabitTracker() {
+  const [habits, setHabits] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(HABITS_KEY)) || DEFAULT_HABITS; } catch { return DEFAULT_HABITS; }
+  });
+  const [completions, setCompletions] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(COMPLETIONS_KEY)) || {}; } catch { return {}; }
+  });
+  const [showAdd, setShowAdd] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newIcon, setNewIcon] = useState("⭐");
+  const [newColor, setNewColor] = useState("#00FFF0");
+  const [activeHabit, setActiveHabit] = useState(null);
+  const [view, setView] = useState("today");
+  const today = getTodayKey();
+  const last7 = getLast7Keys();
+  const last28 = getLast28Keys();
+
+  useEffect(() => { localStorage.setItem(HABITS_KEY, JSON.stringify(habits)); }, [habits]);
+  useEffect(() => { localStorage.setItem(COMPLETIONS_KEY, JSON.stringify(completions)); }, [completions]);
+
+  const toggle = (habitId, dateKey) => {
+    setCompletions(prev => {
+      const day = prev[dateKey] || {};
+      return { ...prev, [dateKey]: { ...day, [habitId]: !day[habitId] } };
+    });
+  };
+
+  const addHabit = () => {
+    if (!newName.trim()) return;
+    const id = Date.now().toString();
+    setHabits(prev => [...prev, { id, name: newName.trim(), icon: newIcon, color: newColor }]);
+    setNewName(""); setNewIcon("⭐"); setNewColor("#00FFF0");
+    setShowAdd(false);
+  };
+
+  const deleteHabit = (id) => { setHabits(prev => prev.filter(h => h.id !== id)); setActiveHabit(null); };
+
+  const todayDone = habits.filter(h => completions[today]?.[h.id]).length;
+  const todayTotal = habits.length;
+  const allDone = todayDone === todayTotal && todayTotal > 0;
+
+  const now = new Date();
+  const dayName = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][now.getDay()];
+  const dateLabel = `${dayName}, ${MONTHS[now.getMonth()]} ${now.getDate()}`;
+
+  const ICONS = ["⭐","🏃","📖","🧘","💧","🍎","💪","🎯","🎨","✍️","🎸","🌿","🧠","😴","🚴"];
+  const COLORS = ["#00FFF0","#FF2D78","#BF5FFF","#FFE600","#00FF88","#FF7700","#00AAFF","#FF00FF"];
+
+  const accentColor = allDone ? N.green : N.cyan;
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: N.bg,
+      color: N.textPrimary,
+      fontFamily: "'Inter', system-ui, sans-serif",
+      padding: "0 0 80px 0",
+      position: "relative",
+      overflow: "hidden",
+    }}>
+      {/* Ambient glow blobs */}
+      <div style={{ position: "fixed", top: -120, left: -80, width: 320, height: 320, borderRadius: "50%", background: "radial-gradient(circle, rgba(0,255,240,0.06) 0%, transparent 70%)", pointerEvents: "none" }} />
+      <div style={{ position: "fixed", bottom: -100, right: -60, width: 280, height: 280, borderRadius: "50%", background: "radial-gradient(circle, rgba(255,45,120,0.07) 0%, transparent 70%)", pointerEvents: "none" }} />
+
+      {/* Header */}
+      <div style={{
+        padding: "32px 24px 20px",
+        borderBottom: `1px solid ${N.border}`,
+        position: "relative",
+      }}>
+        <div style={{ maxWidth: 480, margin: "0 auto" }}>
+          <p style={{ margin: 0, fontSize: 11, color: N.textMuted, letterSpacing: "0.2em", textTransform: "uppercase", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+            {dateLabel}
+          </p>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 8 }}>
+            <h1 style={{ margin: 0, fontSize: 30, fontWeight: 900, letterSpacing: "-0.04em", lineHeight: 1, color: N.textPrimary }}>
+              HABIT<span style={{ color: accentColor, textShadow: glow(accentColor, 10) }}>_</span>OS
+            </h1>
+            <div style={{ textAlign: "right" }}>
+              <span style={{ fontSize: 30, fontWeight: 900, color: accentColor, textShadow: glow(accentColor, 12), fontVariantNumeric: "tabular-nums" }}>
+                {String(todayDone).padStart(2, "0")}
+              </span>
+              <span style={{ fontSize: 15, color: N.textMuted, fontWeight: 600 }}>/{String(todayTotal).padStart(2, "0")}</span>
+              <p style={{ margin: 0, fontSize: 10, color: N.textMuted, letterSpacing: "0.15em", textTransform: "uppercase" }}>complete</p>
+            </div>
+          </div>
+
+          {/* Progress bar */}
+          <div style={{ marginTop: 18, height: 2, background: N.textDim, position: "relative", overflow: "visible" }}>
+            <div style={{
+              height: "100%",
+              background: accentColor,
+              width: `${todayTotal ? (todayDone / todayTotal) * 100 : 0}%`,
+              transition: "width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)",
+              boxShadow: glow(accentColor, 6),
+              position: "relative",
+            }}>
+              {todayDone > 0 && <div style={{ position: "absolute", right: -1, top: -3, width: 8, height: 8, borderRadius: "50%", background: accentColor, boxShadow: glow(accentColor, 10) }} />}
+            </div>
+          </div>
+
+          {/* View toggle */}
+          <div style={{ display: "flex", gap: 6, marginTop: 22 }}>
+            {["today", "heatmap"].map(v => (
+              <button key={v} onClick={() => setView(v)} style={{
+                padding: "5px 16px",
+                borderRadius: 3,
+                border: `1px solid ${view === v ? N.cyan : N.textDim}`,
+                background: view === v ? "rgba(0,255,240,0.08)" : "transparent",
+                color: view === v ? N.cyan : N.textMuted,
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: "pointer",
+                letterSpacing: "0.12em",
+                textTransform: "uppercase",
+                transition: "all 0.15s",
+                boxShadow: view === v ? glow(N.cyan, 4) : "none",
+              }}>
+                {v === "today" ? "Today" : "28-Day"}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Main */}
+      <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 24px 0" }}>
+
+        {view === "today" && (
+          <>
+            {/* Week strip */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 5, marginBottom: 28 }}>
+              {last7.map((key, i) => {
+                const d = new Date(); d.setDate(d.getDate() - (6 - i));
+                const isToday = key === today;
+                const doneCount = habits.filter(h => completions[key]?.[h.id]).length;
+                const pct = habits.length ? doneCount / habits.length : 0;
+                const col = pct === 1 ? N.green : pct > 0 ? N.cyan : null;
+                return (
+                  <div key={key} style={{ textAlign: "center" }}>
+                    <p style={{ margin: "0 0 5px", fontSize: 10, color: isToday ? N.cyan : N.textMuted, fontWeight: 700, letterSpacing: "0.05em" }}>
+                      {DAYS[d.getDay()]}
+                    </p>
+                    <div style={{
+                      height: 34,
+                      borderRadius: 4,
+                      background: col ? `${col}18` : N.surface,
+                      border: `1px solid ${isToday ? N.cyan : col ? col + "44" : N.textDim}`,
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      fontSize: 10, fontWeight: 800,
+                      color: col || N.textMuted,
+                      boxShadow: isToday ? glow(N.cyan, 4) : col ? glow(col, 3) : "none",
+                    }}>
+                      {doneCount > 0 ? doneCount : "·"}
+                    </div>
+                    <p style={{ margin: "4px 0 0", fontSize: 10, color: isToday ? N.textPrimary : N.textMuted, fontWeight: isToday ? 800 : 400 }}>
+                      {d.getDate()}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Habits */}
+            {habits.length === 0 && (
+              <div style={{ textAlign: "center", padding: "40px 0", color: N.textMuted }}>
+                <p style={{ fontSize: 28, margin: "0 0 10px" }}>◈</p>
+                <p style={{ margin: 0, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontSize: 13 }}>No habits loaded</p>
+                <p style={{ margin: "6px 0 0", fontSize: 13 }}>Initialize your first habit below</p>
+              </div>
+            )}
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {habits.map(h => {
+                const done = !!completions[today]?.[h.id];
+                const streak = getStreak(h.id, completions);
+                const expanded = activeHabit === h.id;
+                return (
+                  <div key={h.id}>
+                    <div style={{
+                      background: done ? `${h.color}0D` : N.card,
+                      borderRadius: 6,
+                      border: `1px solid ${done ? h.color + "55" : N.textDim}`,
+                      padding: "14px 16px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 14,
+                      boxShadow: done ? glow(h.color, 5) : "none",
+                      transition: "all 0.2s",
+                    }}>
+                      {/* Check button */}
+                      <button onClick={() => toggle(h.id, today)} style={{
+                        width: 42, height: 42, borderRadius: 5,
+                        border: `1.5px solid ${done ? h.color : N.textDim}`,
+                        background: done ? `${h.color}22` : "transparent",
+                        color: done ? h.color : "transparent",
+                        fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center",
+                        cursor: "pointer",
+                        boxShadow: done ? glow(h.color, 6) : "none",
+                        transition: "all 0.15s",
+                        flexShrink: 0, fontWeight: 900,
+                      }}>
+                        {done ? "✓" : ""}
+                      </button>
+
+                      {/* Info */}
+                      <div style={{ flex: 1, cursor: "pointer" }} onClick={() => setActiveHabit(expanded ? null : h.id)}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 16 }}>{h.icon}</span>
+                          <span style={{
+                            fontWeight: 700, fontSize: 14,
+                            color: done ? h.color : N.textPrimary,
+                            textShadow: done ? glow(h.color, 4) : "none",
+                            letterSpacing: "0.01em",
+                          }}>
+                            {h.name}
+                          </span>
+                        </div>
+                        {streak > 0 && (
+                          <p style={{ margin: "3px 0 0", fontSize: 11, color: N.textMuted, letterSpacing: "0.04em" }}>
+                            <span style={{ color: "#FF7700" }}>▲</span> {streak}-day streak
+                          </p>
+                        )}
+                      </div>
+
+                      <button onClick={() => setActiveHabit(expanded ? null : h.id)} style={{
+                        background: "none", border: "none", color: N.textMuted, cursor: "pointer",
+                        fontSize: 14, padding: 4,
+                        transition: "transform 0.2s",
+                        transform: expanded ? "rotate(180deg)" : "none",
+                      }}>▾</button>
+                    </div>
+
+                    {expanded && (
+                      <div style={{
+                        background: N.surface,
+                        border: `1px solid ${N.textDim}`,
+                        borderTop: "none",
+                        borderRadius: "0 0 6px 6px",
+                        padding: "14px 16px 16px",
+                        marginTop: -1,
+                      }}>
+                        <p style={{ margin: "0 0 10px", fontSize: 10, color: N.textMuted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.15em" }}>
+                          Past 7 days
+                        </p>
+                        <div style={{ display: "flex", gap: 5 }}>
+                          {last7.map((key) => {
+                            const d2 = new Date(key + "T00:00:00");
+                            const isDone = !!completions[key]?.[h.id];
+                            const isT = key === today;
+                            return (
+                              <button key={key} onClick={() => toggle(h.id, key)} style={{
+                                flex: 1, height: 30, borderRadius: 4,
+                                background: isDone ? `${h.color}22` : "transparent",
+                                border: `1px solid ${isT ? h.color : isDone ? h.color + "66" : N.textDim}`,
+                                cursor: "pointer",
+                                display: "flex", alignItems: "center", justifyContent: "center",
+                                fontSize: 9, color: isDone ? h.color : N.textMuted, fontWeight: 800,
+                                boxShadow: isDone ? glow(h.color, 3) : "none",
+                                letterSpacing: "0.05em",
+                              }}>
+                                {DAYS[d2.getDay()]}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button onClick={() => deleteHabit(h.id)} style={{
+                          marginTop: 12, background: "none",
+                          border: `1px solid ${N.magenta}44`,
+                          color: N.magenta, borderRadius: 4, padding: "6px 14px", fontSize: 11,
+                          cursor: "pointer", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase",
+                        }}>
+                          ✕ Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {view === "heatmap" && (
+          <div>
+            {habits.length === 0 && (
+              <div style={{ textAlign: "center", padding: "40px 0", color: N.textMuted }}>
+                <p style={{ fontSize: 14 }}>Add habits to see your map</p>
+              </div>
+            )}
+            {habits.map(h => {
+              const streak = getStreak(h.id, completions);
+              const total28 = last28.filter(k => completions[k]?.[h.id]).length;
+              return (
+                <div key={h.id} style={{ marginBottom: 32 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                    <span style={{ fontSize: 16 }}>{h.icon}</span>
+                    <span style={{ fontWeight: 700, fontSize: 14, color: h.color, textShadow: glow(h.color, 4) }}>{h.name}</span>
+                    <span style={{ marginLeft: "auto", fontSize: 11, color: N.textMuted, letterSpacing: "0.08em" }}>
+                      {total28}<span style={{ color: N.textDim }}>/28</span>
+                    </span>
+                    {streak > 0 && <span style={{ fontSize: 11, color: "#FF7700" }}>▲{streak}</span>}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
+                    {last28.map((key) => {
+                      const done = !!completions[key]?.[h.id];
+                      const isT = key === today;
+                      return (
+                        <button key={key} onClick={() => toggle(h.id, key)} title={key} style={{
+                          height: 32, borderRadius: 4,
+                          background: done ? `${h.color}22` : N.surface,
+                          border: `1px solid ${isT ? h.color : done ? h.color + "55" : N.textDim}`,
+                          cursor: "pointer",
+                          boxShadow: done ? glow(h.color, 4) : "none",
+                          transition: "all 0.12s",
+                        }} />
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6 }}>
+                    <span style={{ fontSize: 10, color: N.textMuted, letterSpacing: "0.08em" }}>← 4 WEEKS AGO</span>
+                    <span style={{ fontSize: 10, color: N.textMuted, letterSpacing: "0.08em" }}>TODAY →</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Add habit */}
+        {!showAdd ? (
+          <button onClick={() => setShowAdd(true)} style={{
+            width: "100%", marginTop: 20, padding: "13px",
+            borderRadius: 5,
+            border: `1px dashed ${N.textDim}`,
+            background: "transparent",
+            color: N.textMuted,
+            fontSize: 12, fontWeight: 700, cursor: "pointer",
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+            letterSpacing: "0.12em", textTransform: "uppercase",
+            transition: "all 0.2s",
+          }}>
+            + Initialize habit
+          </button>
+        ) : (
+          <div style={{
+            marginTop: 20,
+            background: N.surface,
+            borderRadius: 6,
+            border: `1px solid ${N.cyan}44`,
+            padding: "20px 18px",
+            boxShadow: glow(N.cyan, 6),
+          }}>
+            <p style={{ margin: "0 0 14px", fontWeight: 800, fontSize: 13, letterSpacing: "0.1em", textTransform: "uppercase", color: N.cyan }}>
+              New Habit
+            </p>
+
+            <input
+              value={newName}
+              onChange={e => setNewName(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && addHabit()}
+              placeholder="Habit name…"
+              autoFocus
+              style={{
+                width: "100%",
+                background: N.card,
+                border: `1px solid ${N.textDim}`,
+                borderRadius: 4,
+                padding: "10px 14px",
+                color: N.textPrimary,
+                fontSize: 14,
+                outline: "none",
+                boxSizing: "border-box",
+                marginBottom: 16,
+                fontFamily: "inherit",
+              }}
+            />
+
+            <p style={{ margin: "0 0 8px", fontSize: 10, color: N.textMuted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.15em" }}>Icon</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginBottom: 16 }}>
+              {ICONS.map(ic => (
+                <button key={ic} onClick={() => setNewIcon(ic)} style={{
+                  width: 36, height: 36, borderRadius: 4, fontSize: 16,
+                  background: newIcon === ic ? `${N.cyan}18` : N.card,
+                  border: `1px solid ${newIcon === ic ? N.cyan : N.textDim}`,
+                  cursor: "pointer",
+                  boxShadow: newIcon === ic ? glow(N.cyan, 4) : "none",
+                }}>{ic}</button>
+              ))}
+            </div>
+
+            <p style={{ margin: "0 0 8px", fontSize: 10, color: N.textMuted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.15em" }}>Color</p>
+            <div style={{ display: "flex", gap: 7, marginBottom: 18 }}>
+              {COLORS.map(c => (
+                <button key={c} onClick={() => setNewColor(c)} style={{
+                  width: 26, height: 26, borderRadius: "50%",
+                  background: c,
+                  border: `2px solid ${newColor === c ? "#fff" : "transparent"}`,
+                  cursor: "pointer",
+                  boxShadow: newColor === c ? glow(c, 8) : "none",
+                }} />
+              ))}
+            </div>
+
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={addHabit} style={{
+                flex: 1, padding: "11px", borderRadius: 4,
+                background: `${N.cyan}18`,
+                border: `1px solid ${N.cyan}`,
+                color: N.cyan, fontWeight: 800, fontSize: 12, cursor: "pointer",
+                letterSpacing: "0.1em", textTransform: "uppercase",
+                boxShadow: glow(N.cyan, 4),
+              }}>Confirm</button>
+              <button onClick={() => setShowAdd(false)} style={{
+                flex: 1, padding: "11px", borderRadius: 4,
+                background: "transparent",
+                border: `1px solid ${N.textDim}`,
+                color: N.textMuted, fontWeight: 700, fontSize: 12, cursor: "pointer",
+                letterSpacing: "0.1em", textTransform: "uppercase",
+              }}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
